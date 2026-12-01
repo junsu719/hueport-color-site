@@ -2,9 +2,17 @@ import { getColorFamily, type ColorFamily } from './color-family';
 
 export const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
-/** Letter page a color belongs to; '#' collects names that don't start with A–Z. */
+/** Page for names that don't start with A–Z (digits, symbols, accented initials). */
+export const NUMBER_BUCKET = '0-9';
+
+/** How a page's initial reads in a sentence: "colors that start with ___". */
+export function initialPhrase(letter: string): string {
+  return letter === NUMBER_BUCKET ? 'a number or symbol' : letter;
+}
+
+/** Letter page a color belongs to. */
 export function getLetter(name: string): string {
-  return /^[a-z]/i.test(name) ? name[0].toUpperCase() : '#';
+  return /^[a-z]/i.test(name) ? name[0].toUpperCase() : NUMBER_BUCKET;
 }
 
 // Strips accents, spaces and punctuation: "Döner Kebab" -> "donerkebab", "M. Bison" -> "mbison".
@@ -79,6 +87,7 @@ export function describeTopFamilies(families: FamilyCount[], total: number): str
 }
 
 export function getLetterTitle(letter: string, total: number): string {
+  if (letter === NUMBER_BUCKET) return 'Colors That Start With Numbers or Symbols | HuePort';
   const title = `Colors That Start With ${letter} — ${total} Color Names & Hex Codes`;
   const branded = `${title} | HuePort`;
   return branded.length <= 65 ? branded : title;
@@ -91,7 +100,8 @@ export function getLetterDescription(
   groupLabels: string[],
 ): string {
   const range = featured.length >= 2 ? `, from ${featured[0]} to ${featured[1]}` : '';
-  return `See all ${total} colors that start with ${letter}${range} — with color swatches, hex codes, and RGB values. Jump to ${groupLabels.join(', ')}.`;
+  const jump = groupLabels.length ? ` Jump to ${groupLabels.join(', ')}.` : '';
+  return `See all ${total} colors that start with ${initialPhrase(letter)}${range} — with color swatches, hex codes, and RGB values.${jump}`;
 }
 
 export function getLetterIntro(
@@ -105,9 +115,15 @@ export function getLetterIntro(
   const familiar = examples.length ? `, with familiar names such as ${joinNames(examples)}` : '';
   const biggest = groupByPrefix(colors).sort((a, b) => b.colors.length - a.colors.length)[0];
 
+  const swatchHint = 'tap any swatch to get its HEX, RGB, HSL and CMYK values.';
+  const closing =
+    letter === NUMBER_BUCKET
+      ? `T${swatchHint.slice(1)}`
+      : `The biggest two-letter group is ${biggest.label}, with ${biggest.colors.length} names; ${swatchHint}`;
+
   return [
-    `There are ${total} named colors that start with ${letter}.`,
+    `There are ${total} named colors that start with ${initialPhrase(letter)}.`,
     `${familySentence}${familiar}.`,
-    `The biggest two-letter group is ${biggest.label}, with ${biggest.colors.length} names; tap any swatch to get its HEX, RGB, HSL and CMYK values.`,
+    closing,
   ].join(' ');
 }

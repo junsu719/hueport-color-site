@@ -79,8 +79,7 @@ const jsonLd = {
       items={[
         { name: 'Home', href: '/' },
         { name: 'Colors', href: '/colors/' },
-        // '#' names (digits, symbols) have no letter page to link to.
-        ...(letter === '#' ? [] : [{ name: letter, href: `/colors/${letter}/` }]),
+        { name: letter, href: `/colors/${letter}/` },
         { name: record.name },
       ]}
     />

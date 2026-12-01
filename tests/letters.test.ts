@@ -22,10 +22,10 @@ describe('getColorFamily', () => {
 });
 
 describe('letter pages', () => {
-  it('sends names that do not start with A-Z to the # bucket', () => {
+  it('sends names that do not start with A-Z to the 0-9 page', () => {
     expect(getLetter('lime')).toBe('L');
-    expect(getLetter('100 Mph')).toBe('#');
-    expect(getLetter('À l’Orange')).toBe('#');
+    expect(getLetter('100 Mph')).toBe('0-9');
+    expect(getLetter('À l’Orange')).toBe('0-9');
   });
 
   it('groups by the first two letters, ignoring accents, spaces and punctuation', () => {

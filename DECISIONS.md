@@ -28,7 +28,7 @@ Per the Bible's escape-hatch/amendment rules: implementation-level calls made au
 
 ## 2026-12-01 — Letter pages v2 decisions (letter-pages-spec.md)
 
-16. **`#` bucket left as is**: digit/symbol names (and `À l’Orange`, `№5`) keep the old plain layout and get no letter-level breadcrumb. Its existing `/colors/#/` links are broken (`#` is read as a URL fragment); reported to Jun rather than adding or renaming a route.
+16. **`#` page renamed to `/colors/0-9/`** (Jun's call): `/colors/#/` was unreachable because `#` is read as a URL fragment. Holds digit and symbol names plus `À l’Orange` and `№5`; same template as letter pages but one list (no two-letter groups or featured block), and linked from the A–Z nav.
 17. **Light theme kept**: the spec mentions an existing dark theme, but the site is light. Followed "reuse the existing style"; every swatch has a thin border.
 18. **Two-letter groups ignore accents, spaces and punctuation** ("Döner Kebab" → Do, "A Dime a Dozen" → Ad), so a few unusual groups exist (e.g. Ll from "Llilacquered").
 19. **`.gitignore` `data/` → `/data/`**: the old rule would also have ignored `src/data/featured-by-letter.json`.

@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Base from '../../layouts/Base.astro';
-import ColorSwatch from '../../components/ColorSwatch.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
 import AlphabetNav from '../../components/AlphabetNav.astro';
 import featuredByLetter from '../../data/featured-by-letter.json';
@@ -14,6 +13,8 @@ import {
   getLetterIntro,
   getLetterTitle,
   groupByPrefix,
+  initialPhrase,
+  NUMBER_BUCKET,
 } from '../../lib/letters';
 
 interface SearchEntry {
@@ -42,8 +43,10 @@ export async function getStaticPaths() {
 
 const letter = Astro.params.letter!;
 const { colors, available } = Astro.props as { colors: SearchEntry[]; available: Set<string> };
-// The '#' bucket (digits and symbols) is not a letter page and keeps its original plain layout.
-const isLetter = letter !== '#';
+// The number/symbol page is too small and mixed for two-letter groups: it shows one plain list.
+const isNumberPage = letter === NUMBER_BUCKET;
+const phrase = initialPhrase(letter);
+const heading = `Colors That Start With ${isNumberPage ? 'a Number or Symbol' : letter}`;
 const total = colors.length;
 
 const featuredNames: string[] = (featuredByLetter as Record<string, string[]>)[letter] ?? [];
@@ -54,19 +57,19 @@ const featured = featuredNames.map((name) => {
   return color;
 });
 
-const groups = groupByPrefix(colors);
+const groups = isNumberPage
+  ? [{ id: 'all', label: 'All names', colors: [...colors].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) }]
+  : groupByPrefix(colors);
 const families = countFamilies(colors);
-const title = isLetter ? getLetterTitle(letter, total) : `Colors Starting With "${letter}" | HuePort Color`;
-const description = isLetter
-  ? getLetterDescription(letter, total, featuredNames, groups.map((g) => g.label))
-  : `Browse ${total} named colors starting with "${letter}" — HEX, RGB, HSL values and more.`;
+const title = getLetterTitle(letter, total);
+const description = getLetterDescription(letter, total, featuredNames, isNumberPage ? [] : groups.map((g) => g.label));
 
 const site = Astro.site ?? new URL('https://hueport-color-site.pages.dev');
 const absolute = (path: string) => new URL(path, site).toString();
 const collectionJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
-  name: `Colors That Start With ${letter}`,
+  name: heading,
   description,
   url: absolute(`/colors/${letter}/`),
   mainEntity: {
@@ -84,106 +87,83 @@ const collectionJsonLd = {
 };
 ---
 <Base title={title} description={description} canonicalPath={`/colors/${letter}/`}>
-  {isLetter && (
-    <Fragment slot="head">
-      <script type="application/ld+json" set:html={JSON.stringify(collectionJsonLd)} />
-    </Fragment>
-  )}
+  <Fragment slot="head">
+    <script type="application/ld+json" set:html={JSON.stringify(collectionJsonLd)} />
+  </Fragment>
 
-  {isLetter ? (
-    <main class="mx-auto max-w-5xl px-4 py-10">
-      <Breadcrumb
-        items={[
-          { name: 'Home', href: '/' },
-          { name: 'Colors', href: '/colors/' },
-          { name: letter },
-        ]}
-      />
-      <AlphabetNav available={available} current={letter} />
-      <h1 class="mt-8 text-3xl font-semibold">Colors That Start With {letter}</h1>
-      <p class="mt-3 max-w-3xl text-neutral-700">{getLetterIntro(letter, colors, featuredNames)}</p>
+  <main class="mx-auto max-w-5xl px-4 py-10">
+    <Breadcrumb
+      items={[
+        { name: 'Home', href: '/' },
+        { name: 'Colors', href: '/colors/' },
+        { name: letter },
+      ]}
+    />
+    <AlphabetNav available={available} current={letter} />
+    <h1 class="mt-8 text-3xl font-semibold">{heading}</h1>
+    <p class="mt-3 max-w-3xl text-neutral-700">{getLetterIntro(letter, colors, featuredNames)}</p>
 
+    {!isNumberPage && (
       <nav aria-label="Jump to a two-letter group" class="mt-5">
         <ul class="jump">
           {groups.map((group) => <li><a href={`#${group.id}`}>{group.label}</a></li>)}
         </ul>
       </nav>
+    )}
+
+    {featured.length > 0 && (
+      <section class="mt-8">
+        <h2 class="mb-3 text-xl font-semibold">Popular colors that start with {phrase}</h2>
+        <ul class="swatches">
+          {featured.map((color) => (
+            <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {groups.map((group) => (
+      <section class="mt-8">
+        <h2 id={group.id} class="mb-3 text-xl font-semibold">{group.label}</h2>
+        <ul class="swatches">
+          {group.colors.map((color) => (
+            <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+
+    <section class="mt-12 max-w-3xl">
+      <h2 class="text-xl font-semibold">Frequently asked questions</h2>
+
+      <h3 class="mt-5 font-semibold">How many colors start with {phrase}?</h3>
+      <p class="mt-1 text-neutral-700">
+        This site lists {total} named colors that start with {phrase}. {describeTopFamilies(families, total)}.
+      </p>
 
       {featured.length > 0 && (
-        <section class="mt-8">
-          <h2 class="mb-3 text-xl font-semibold">Popular colors that start with {letter}</h2>
-          <ul class="swatches">
-            {featured.map((color) => (
-              <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
-            ))}
-          </ul>
-        </section>
+        <Fragment>
+          <h3 class="mt-5 font-semibold">What are the most common colors that start with {phrase}?</h3>
+          <p class="mt-1 text-neutral-700">
+            Familiar choices include:{' '}
+            {featured.slice(0, 5).map((color, index) => (
+              <Fragment>{index > 0 && ', '}<a href={`/color/${color.slug}/`} class="underline">{color.name}</a></Fragment>
+            ))}.
+          </p>
+        </Fragment>
       )}
 
-      {groups.map((group) => (
-        <section class="mt-8">
-          <h2 id={group.id} class="mb-3 text-xl font-semibold">{group.label}</h2>
-          <ul class="swatches">
-            {group.colors.map((color) => (
-              <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <h3 class="mt-5 font-semibold">How do I find the hex code of a color?</h3>
+      <p class="mt-1 text-neutral-700">
+        Each swatch above shows its HEX code, and its color page lists the HEX, RGB, HSL and CMYK values.
+        To pick a color from a real object with your camera, try the <a href="/app/" class="underline">HuePort app</a>.
+      </p>
+    </section>
 
-      <section class="mt-12 max-w-3xl">
-        <h2 class="text-xl font-semibold">Frequently asked questions</h2>
-
-        <h3 class="mt-5 font-semibold">How many colors start with {letter}?</h3>
-        <p class="mt-1 text-neutral-700">
-          This site lists {total} named colors that start with {letter}. {describeTopFamilies(families, total)}.
-        </p>
-
-        {featured.length > 0 && (
-          <Fragment>
-            <h3 class="mt-5 font-semibold">What are the most common colors that start with {letter}?</h3>
-            <p class="mt-1 text-neutral-700">
-              Familiar choices include:{' '}
-              {featured.slice(0, 5).map((color, index) => (
-                <Fragment>{index > 0 && ', '}<a href={`/color/${color.slug}/`} class="underline">{color.name}</a></Fragment>
-              ))}.
-            </p>
-          </Fragment>
-        )}
-
-        <h3 class="mt-5 font-semibold">How do I find the hex code of a color?</h3>
-        <p class="mt-1 text-neutral-700">
-          Each swatch above shows its HEX code, and its color page lists the HEX, RGB, HSL and CMYK values.
-          To pick a color from a real object with your camera, try the <a href="/app/" class="underline">HuePort app</a>.
-        </p>
-      </section>
-
-      <div class="mt-10">
-        <AlphabetNav available={available} current={letter} label="Colors by letter (bottom)" />
-      </div>
-    </main>
-  ) : (
-    <main class="mx-auto max-w-3xl px-4 py-10">
-      <Breadcrumb
-        items={[
-          { name: 'Home', href: '/' },
-          { name: 'Colors', href: '/colors/' },
-          { name: `"${letter}"` },
-        ]}
-      />
-      <h1 class="text-3xl font-semibold">Colors starting with "{letter}"</h1>
-      <ul class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {colors.map((color) => (
-          <li>
-            <a href={`/color/${color.slug}/`} class="flex items-center gap-2">
-              <ColorSwatch hex={color.hex} name={color.name} />
-              <span class="text-sm">{color.name}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </main>
-  )}
+    <div class="mt-10">
+      <AlphabetNav available={available} current={letter} label="Colors by letter (bottom)" />
+    </div>
+  </main>
 </Base>
 
 <style is:global>

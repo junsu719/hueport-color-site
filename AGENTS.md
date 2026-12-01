@@ -40,8 +40,9 @@ Jun 明確說「確認」或「上線」之後才能部署（包含 merge 進 `m
 ### 部署後
 1. 等該 commit 的 `Cloudflare Pages` check run 成功（`gh api repos/junsu719/hueport-color-site/commits/<sha>/check-runs`）
 2. 抽查正式站：首頁、一個字母頁、一個顏色頁都回 200，首頁的 GSC 驗證標籤還在
-3. 同時核對各頁 `<title>`：站上沒有 404 頁，不存在的網址也會回 200 並顯示首頁，只看狀態碼不夠
-4. 回報抽查結果
+3. 同時核對各頁 `<title>`，不能只看狀態碼
+4. 不存在的網址（例如 `/colors/l/`、`/abc/`）要回 404。若回 200 顯示首頁，代表 `404.html` 沒有部署到
+5. 回報抽查結果
 
 ### 出問題時
 立刻告訴 Jun 哪裡壞了，並說明怎麼退回上一版。未經 Jun 同意不自行 rollback。

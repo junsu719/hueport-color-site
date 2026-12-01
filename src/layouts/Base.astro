@@ -5,13 +5,15 @@ import Header from '../components/Header.astro';
 export interface Props {
   title: string;
   description: string;
-  canonicalPath: string;
+  /** Omitted only on the 404 page, which has no URL of its own. */
+  canonicalPath?: string;
   ogImagePath?: string;
+  noindex?: boolean;
 }
 
-const { title, description, canonicalPath, ogImagePath = '/og-image.jpg' } = Astro.props;
+const { title, description, canonicalPath, ogImagePath = '/og-image.jpg', noindex = false } = Astro.props;
 const site = Astro.site ?? new URL('https://hueport-color-site.pages.dev');
-const canonicalUrl = new URL(canonicalPath, site).toString();
+const canonicalUrl = canonicalPath ? new URL(canonicalPath, site).toString() : undefined;
 const ogImageUrl = new URL(ogImagePath, site).toString();
 ---
 <!doctype html>
@@ -22,12 +24,12 @@ const ogImageUrl = new URL(ogImagePath, site).toString();
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/og-image.jpg" type="image/jpeg" />
-    <link rel="canonical" href={canonicalUrl} />
-    <meta name="robots" content="index, follow" />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <meta name="robots" content={noindex ? 'noindex' : 'index, follow'} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonicalUrl} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
     <meta property="og:image" content={ogImageUrl} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />

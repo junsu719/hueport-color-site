@@ -1,0 +1,36 @@
+---
+import { ALPHABET } from '../lib/letters';
+
+export interface Props {
+  /** Letters that have a page; the rest render disabled. */
+  available: Set<string>;
+  current?: string;
+  label?: string;
+}
+const { available, current, label = 'Colors by letter' } = Astro.props;
+---
+<nav aria-label={label}>
+  <ul class="az">
+    {ALPHABET.map((letter) => (
+      <li>
+        {available.has(letter) ? (
+          <a href={`/colors/${letter}/`} aria-current={letter === current ? 'page' : undefined}>{letter}</a>
+        ) : (
+          <span aria-disabled="true">{letter}</span>
+        )}
+      </li>
+    ))}
+  </ul>
+</nav>
+
+<style is:global>
+  .az { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+  .az a, .az span {
+    display: flex; align-items: center; justify-content: center;
+    width: 2.25rem; height: 2.25rem; border: 1px solid #e5e5e5; border-radius: 0.375rem;
+    font-size: 0.875rem; font-weight: 600;
+  }
+  .az a:hover { border-color: #737373; }
+  .az a[aria-current='page'] { background: #171717; border-color: #171717; color: #fff; }
+  .az span { color: #a3a3a3; border-style: dashed; }
+</style>

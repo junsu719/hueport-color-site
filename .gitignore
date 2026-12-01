@@ -1,7 +1,8 @@
 node_modules/
 dist/
-data/
+/data/
 .astro/
 *.log
 .DS_Store
 public/search-index.json
+*:Zone.Identifier

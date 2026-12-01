@@ -57,22 +57,30 @@ Runs Vitest against `src/lib/*.ts` (color math, slug generation, UTM links, text
 Every page shares one `Header` (logo + Tools/Colors/Get the App nav, in `src/layouts/Base.astro`).
 Color and tool pages additionally render a `Breadcrumb` (with BreadcrumbList JSON-LD).
 
-## Deploying (Jun does this manually)
+## Deploying
 
-1. Push this repo to a new GitHub repo (not part of the TrueHue Flutter repo).
-2. In the Cloudflare Pages dashboard: connect the GitHub repo, set build command `npm run build`,
-   output directory `dist`.
-3. **Once Cloudflare assigns the real `*.pages.dev` subdomain**, update the placeholder domain in
-   two places, then commit and let it redeploy:
-   - `astro.config.mjs` → `site:` value
-   - `public/robots.txt` → `Sitemap:` line
-   Everything else (canonical URLs, sitemap entries, OG image URLs) derives from `astro.config.mjs`'s
-   `site` value automatically.
-4. After the first successful deploy with the correct domain, submit the sitemap
-   (`/sitemap-index.xml`) in Google Search Console manually.
+Cloudflare Pages is connected to the GitHub repo (build command `npm run build`, output directory
+`dist`). **Pushing to `main`, including merging a PR on GitHub, deploys to production**
+(https://hueport-color-site.pages.dev). Other branches only get preview deployments. No `wrangler`
+upload and no Cloudflare API token is needed; don't create or store one.
 
-No API tokens or Cloudflare credentials are needed by Claude for any of this — deployment is
-entirely Jun's step.
+The full rules are in `CLAUDE.md` (`AGENTS.md` for Codex). In short:
+
+- **Approval:** an agent may deploy only after Jun says 「確認」 or 「上線」, and only for that change.
+  It never decides to deploy on its own.
+- **Before pushing `main`** (on the merged result): `npm run build` succeeds, `npm test` passes, and
+  `dist/index.html` still has the `google-site-verification` meta tag.
+- **After deploying:** wait for the `Cloudflare Pages` check run, then check that the home page, a
+  letter page and a color page return 200 with the right `<title>` (unknown URLs also return 200
+  with the home page), and that the home page still has the verification tag. Report the results.
+- **If something breaks:** tell Jun immediately and explain the rollback; don't roll back without
+  Jun's agreement. In the Cloudflare dashboard: Workers & Pages → `hueport-color-site` →
+  Deployments → previous successful production deployment → ⋯ → "Rollback to this deployment".
+  This doesn't change `main`, so also `git revert` the bad commit (`-m 1` for a merge commit) and
+  push, or the next push deploys it again.
+
+If the domain changes, update `site:` in `astro.config.mjs` and the `Sitemap:` line in
+`public/robots.txt`. Submit `/sitemap-index.xml` in Google Search Console manually.
 
 ## Post-launch checkpoints (operational — track manually, not code)
 

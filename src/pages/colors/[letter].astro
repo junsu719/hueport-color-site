@@ -2,8 +2,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Base from '../../layouts/Base.astro';
-import ColorSwatch from '../../components/ColorSwatch.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
+import AlphabetNav from '../../components/AlphabetNav.astro';
+import featuredByLetter from '../../data/featured-by-letter.json';
+import {
+  countFamilies,
+  describeTopFamilies,
+  getLetter,
+  getLetterDescription,
+  getLetterIntro,
+  getLetterTitle,
+  groupByPrefix,
+  initialPhrase,
+  NUMBER_BUCKET,
+} from '../../lib/letters';
 
 interface SearchEntry {
   name: string;
@@ -17,41 +29,161 @@ export async function getStaticPaths() {
 
   const byLetter = new Map<string, SearchEntry[]>();
   for (const color of allColors) {
-    const letter = /^[a-z]/i.test(color.name) ? color.name[0].toUpperCase() : '#';
+    const letter = getLetter(color.name);
     if (!byLetter.has(letter)) byLetter.set(letter, []);
     byLetter.get(letter)!.push(color);
   }
 
+  const available = new Set(byLetter.keys());
   return [...byLetter.entries()].map(([letter, colors]) => ({
     params: { letter },
-    props: { colors: colors.sort((a, b) => a.name.localeCompare(b.name)) },
+    props: { colors: colors.sort((a, b) => a.name.localeCompare(b.name)), available },
   }));
 }
 
-const { letter } = Astro.params;
-const { colors } = Astro.props as { colors: SearchEntry[] };
-const title = `Colors Starting With "${letter}" | HuePort Color`;
-const description = `Browse ${colors.length} named colors starting with "${letter}" — HEX, RGB, HSL values and more.`;
+const letter = Astro.params.letter!;
+const { colors, available } = Astro.props as { colors: SearchEntry[]; available: Set<string> };
+// The number/symbol page is too small and mixed for two-letter groups: it shows one plain list.
+const isNumberPage = letter === NUMBER_BUCKET;
+const phrase = initialPhrase(letter);
+const heading = `Colors That Start With ${isNumberPage ? 'a Number or Symbol' : letter}`;
+const total = colors.length;
+
+const featuredNames: string[] = (featuredByLetter as Record<string, string[]>)[letter] ?? [];
+const featured = featuredNames.map((name) => {
+  const color = colors.find((c) => c.name === name);
+  // Fail the build rather than silently dropping a typo from featured-by-letter.json.
+  if (!color) throw new Error(`featured-by-letter.json: "${name}" is not a color under ${letter}`);
+  return color;
+});
+
+const groups = isNumberPage
+  ? [{ id: 'all', label: 'All names', colors: [...colors].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) }]
+  : groupByPrefix(colors);
+const families = countFamilies(colors);
+const title = getLetterTitle(letter, total);
+const description = getLetterDescription(letter, total, featuredNames, isNumberPage ? [] : groups.map((g) => g.label));
+
+const site = Astro.site ?? new URL('https://hueport-color-site.pages.dev');
+const absolute = (path: string) => new URL(path, site).toString();
+const collectionJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: heading,
+  description,
+  url: absolute(`/colors/${letter}/`),
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: total,
+    itemListElement: groups
+      .flatMap((group) => group.colors)
+      .map((color, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: color.name,
+        url: absolute(`/color/${color.slug}/`),
+      })),
+  },
+};
 ---
 <Base title={title} description={description} canonicalPath={`/colors/${letter}/`}>
-  <main class="mx-auto max-w-3xl px-4 py-10">
+  <Fragment slot="head">
+    <script type="application/ld+json" set:html={JSON.stringify(collectionJsonLd)} />
+  </Fragment>
+
+  <main class="mx-auto max-w-5xl px-4 py-10">
     <Breadcrumb
       items={[
         { name: 'Home', href: '/' },
         { name: 'Colors', href: '/colors/' },
-        { name: `"${letter}"` },
+        { name: letter },
       ]}
     />
-    <h1 class="text-3xl font-semibold">Colors starting with "{letter}"</h1>
-    <ul class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {colors.map((color) => (
-        <li>
-          <a href={`/color/${color.slug}/`} class="flex items-center gap-2">
-            <ColorSwatch hex={color.hex} name={color.name} />
-            <span class="text-sm">{color.name}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <AlphabetNav available={available} current={letter} />
+    <h1 class="mt-8 text-3xl font-semibold">{heading}</h1>
+    <p class="mt-3 max-w-3xl text-neutral-700">{getLetterIntro(letter, colors, featuredNames)}</p>
+
+    {!isNumberPage && (
+      <nav aria-label="Jump to a two-letter group" class="mt-5">
+        <ul class="jump">
+          {groups.map((group) => <li><a href={`#${group.id}`}>{group.label}</a></li>)}
+        </ul>
+      </nav>
+    )}
+
+    {featured.length > 0 && (
+      <section class="mt-8">
+        <h2 class="mb-3 text-xl font-semibold">Popular colors that start with {phrase}</h2>
+        <ul class="swatches">
+          {featured.map((color) => (
+            <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {groups.map((group) => (
+      <section class="mt-8">
+        <h2 id={group.id} class="mb-3 text-xl font-semibold">{group.label}</h2>
+        <ul class="swatches">
+          {group.colors.map((color) => (
+            <li><a href={`/color/${color.slug}/`}><span style={`background:${color.hex}`} aria-hidden="true"></span><b>{color.name}</b> <code>{color.hex.toUpperCase()}</code></a></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+
+    <section class="mt-12 max-w-3xl">
+      <h2 class="text-xl font-semibold">Frequently asked questions</h2>
+
+      <h3 class="mt-5 font-semibold">How many colors start with {phrase}?</h3>
+      <p class="mt-1 text-neutral-700">
+        This site lists {total} named colors that start with {phrase}. {describeTopFamilies(families, total)}.
+      </p>
+
+      {featured.length > 0 && (
+        <Fragment>
+          <h3 class="mt-5 font-semibold">What are the most common colors that start with {phrase}?</h3>
+          <p class="mt-1 text-neutral-700">
+            Familiar choices include:{' '}
+            {featured.slice(0, 5).map((color, index) => (
+              <Fragment>{index > 0 && ', '}<a href={`/color/${color.slug}/`} class="underline">{color.name}</a></Fragment>
+            ))}.
+          </p>
+        </Fragment>
+      )}
+
+      <h3 class="mt-5 font-semibold">How do I find the hex code of a color?</h3>
+      <p class="mt-1 text-neutral-700">
+        Each swatch above shows its HEX code, and its color page lists the HEX, RGB, HSL and CMYK values.
+        To pick a color from a real object with your camera, try the <a href="/app/" class="underline">HuePort app</a>.
+      </p>
+    </section>
+
+    <div class="mt-10">
+      <AlphabetNav available={available} current={letter} label="Colors by letter (bottom)" />
+    </div>
   </main>
 </Base>
+
+<style is:global>
+  .jump { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .jump a {
+    display: block; min-width: 2.5rem; padding: 0.375rem 0.625rem; text-align: center;
+    border: 1px solid #d4d4d4; border-radius: 9999px; font-size: 0.875rem;
+  }
+  .jump a:hover { border-color: #737373; }
+  .swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (min-width: 40rem) { .swatches { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (min-width: 64rem) { .swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .swatches a { display: block; overflow-wrap: anywhere; }
+  /* Every swatch gets a border so near-white colors stay visible on the page background. */
+  .swatches span {
+    display: block; height: 4.5rem; margin-bottom: 0.375rem;
+    border: 1px solid #d4d4d4; border-radius: 0.5rem;
+  }
+  .swatches a:hover span { border-color: #171717; }
+  .swatches b { display: block; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; }
+  .swatches code { display: block; color: #525252; font-size: 0.75rem; }
+  h2[id] { scroll-margin-top: 1rem; }
+</style>

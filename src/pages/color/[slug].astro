@@ -7,6 +7,7 @@ import ValueTable from '../../components/ValueTable.astro';
 import HarmonyGrid from '../../components/HarmonyGrid.astro';
 import AppCTA from '../../components/AppCTA.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
+import { getLetter } from '../../lib/letters';
 import { getIntroText } from '../../lib/text-variants';
 import { hexToTailwindClass } from '../../lib/color-math';
 
@@ -56,6 +57,7 @@ export async function getStaticPaths() {
 const { record } = Astro.props as { record: ColorRecord };
 const title = `${record.name} Color — ${record.hex} | HEX, RGB, HSL & Palettes`;
 const description = `${record.name} (${record.hex}) — view RGB, HSL, CMYK, LAB and OKLCH values, complementary and analogous palettes, tints, shades, and the closest named colors.`;
+const letter = getLetter(record.name);
 const introText = getIntroText(record.name, record.hex);
 const tailwindMatch = hexToTailwindClass(record.hex);
 
@@ -77,6 +79,7 @@ const jsonLd = {
       items={[
         { name: 'Home', href: '/' },
         { name: 'Colors', href: '/colors/' },
+        { name: letter, href: `/colors/${letter}/` },
         { name: record.name },
       ]}
     />

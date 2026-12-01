@@ -33,3 +33,4 @@ Per the Bible's escape-hatch/amendment rules: implementation-level calls made au
 18. **Two-letter groups ignore accents, spaces and punctuation** ("Döner Kebab" → Do, "A Dime a Dozen" → Ad), so a few unusual groups exist (e.g. Ll from "Llilacquered").
 19. **`.gitignore` `data/` → `/data/`**: the old rule would also have ignored `src/data/featured-by-letter.json`.
 20. **`lastmod` = build date**, on letter pages only.
+21. **Deploy rule changed** (Jun's call): Claude may deploy, only after Jun says 「確認」or「上線」. Pages is Git-connected, so pushing `main` is the deploy. Rules are in `CLAUDE.md`.

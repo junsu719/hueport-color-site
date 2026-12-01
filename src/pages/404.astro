@@ -1,0 +1,16 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<!-- Cloudflare Pages serves dist/404.html with a 404 status for unknown paths.
+     Without this file it falls back to the home page with a 200. -->
+<Base title="Page Not Found | HuePort Color" description="This page does not exist." noindex>
+  <main class="mx-auto max-w-3xl px-4 py-16 text-center">
+    <h1 class="text-3xl font-semibold">Page not found</h1>
+    <p class="mt-3 text-neutral-700">There is no page at this address. Addresses are case-sensitive.</p>
+    <ul class="mt-8 flex flex-wrap justify-center gap-6">
+      <li><a href="/" class="underline">Search colors</a></li>
+      <li><a href="/colors/" class="underline">Browse colors A–Z</a></li>
+      <li><a href="/tools/" class="underline">Color tools</a></li>
+    </ul>
+  </main>
+</Base>

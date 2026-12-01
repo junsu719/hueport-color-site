@@ -71,8 +71,9 @@ The full rules are in `CLAUDE.md` (`AGENTS.md` for Codex). In short:
 - **Before pushing `main`** (on the merged result): `npm run build` succeeds, `npm test` passes, and
   `dist/index.html` still has the `google-site-verification` meta tag.
 - **After deploying:** wait for the `Cloudflare Pages` check run, then check that the home page, a
-  letter page and a color page return 200 with the right `<title>` (unknown URLs also return 200
-  with the home page), and that the home page still has the verification tag. Report the results.
+  letter page and a color page return 200 with the right `<title>`, that unknown URLs such as
+  `/colors/l/` and `/abc/` return 404, and that the home page still has the verification tag. Report
+  the results.
 - **If something breaks:** tell Jun immediately and explain the rollback; don't roll back without
   Jun's agreement. In the Cloudflare dashboard: Workers & Pages → `hueport-color-site` →
   Deployments → previous successful production deployment → ⋯ → "Rollback to this deployment".

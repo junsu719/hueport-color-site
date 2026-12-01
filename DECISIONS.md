@@ -34,3 +34,7 @@ Per the Bible's escape-hatch/amendment rules: implementation-level calls made au
 19. **`.gitignore` `data/` → `/data/`**: the old rule would also have ignored `src/data/featured-by-letter.json`.
 20. **`lastmod` = build date**, on letter pages only.
 21. **Deploy rule changed** (Jun's call): Claude may deploy, only after Jun says 「確認」or「上線」. Pages is Git-connected, so pushing `main` is the deploy. Rules are in `CLAUDE.md`.
+
+## 2026-12-01 — 404 page
+
+22. **Real 404 instead of redirects**: added `src/pages/404.astro` so Cloudflare Pages stops serving the home page with a 200 for unknown URLs. It is `noindex`, has no canonical and is not in the sitemap. Wrong-case URLs such as `/colors/l/` return 404 and are not redirected.

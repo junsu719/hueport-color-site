@@ -70,6 +70,8 @@ function main() {
 
   const requiredFiles = [
     'index.html',
+    // Without it Cloudflare Pages answers unknown URLs with the home page and a 200.
+    '404.html',
     'app/index.html',
     'tools/index.html',
     'tools/hex-to-rgb/index.html',

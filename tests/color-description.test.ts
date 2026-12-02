@@ -242,6 +242,13 @@ describe('hueToward', () => {
 describe('whole-site consistency (every color page)', () => {
   const texts = ALL_DESCRIPTIONS.map(({ c, d }) => ({ c, d, text: descriptionText(d), cmp: d.compare.before + d.compare.after }));
 
+  it('never says a color leans toward its own family', () => {
+    for (const { d, cmp, c } of texts) {
+      const m = cmp.match(/leans (?:slightly )?more toward ([a-z-]+)/);
+      if (m) expect(m[1], c.name).not.toBe(d.classification.family);
+    }
+  });
+
   it('never writes a direction-less hue difference', () => {
     for (const { text } of texts) expect(text).not.toMatch(/different hue/);
   });

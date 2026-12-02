@@ -96,12 +96,12 @@ const HUE_STOPS: Array<{ at: number; name: string }> = [
 const HUE_STOP_MIN_GAP = 3;
 
 /** The named hue you reach by turning from `h` in direction `sign` (+1 = rising angle). */
-export function hueToward(h: number, sign: 1 | -1): string {
+export function hueToward(h: number, sign: 1 | -1, exclude?: string): string {
   let best = HUE_STOPS[0];
   let bestD = Infinity;
   for (const stop of HUE_STOPS) {
     const d = (((stop.at - h) * sign) % 360 + 360) % 360;
-    if (d > HUE_STOP_MIN_GAP && d < bestD) {
+    if (stop.name !== exclude && d > HUE_STOP_MIN_GAP && d < bestD) {
       bestD = d;
       best = stop;
     }
@@ -402,7 +402,7 @@ export function describeDifferences(target: Classification, ref: Classification)
   if (target.c >= DIFF.hue.minChroma && ref.c >= DIFF.hue.minChroma) {
     const dH = ((target.h - ref.h + 540) % 360) - 180; // signed shortest distance
     if (Math.abs(dH) >= DIFF.hue.min) {
-      const toward = hueToward(target.h, dH > 0 ? 1 : -1);
+      const toward = hueToward(target.h, dH > 0 ? 1 : -1, target.family); // never "toward" its own family
       const strong = Math.abs(dH) >= DIFF.hue.strong;
       diffs.push({
         weight: Math.abs(dH) / DIFF.hue.strong,

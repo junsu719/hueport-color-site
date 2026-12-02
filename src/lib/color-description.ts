@@ -66,7 +66,7 @@ const HUE_BANDS: Array<{ below: number; name: string }> = [
 const RED_WRAP_FROM = 350;
 
 /** Warm / cool by hue arc. Everything else is neutral. */
-const WARM = { from: 350, to: 105 }; // wraps through 0°
+const WARM = { from: 350, to: 118 }; // wraps through 0°
 const COOL = { from: 170, to: 285 };
 
 /** Sentence 2: how different a dimension must be before it is mentioned. */

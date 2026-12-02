@@ -194,6 +194,22 @@ describe('sentence 1 for every color', () => {
     expect(intros.some(({ c }) => c.family === 'near-black' && c.tint)).toBe(true);
   });
 
+  it('never mentions temperature for a neutral-temperature color', () => {
+    const neutrals = intros.filter(({ c }) => !c.isGray && c.temperature === 'neutral');
+    expect(neutrals.length).toBeGreaterThan(100);
+    for (const { text } of neutrals) expect(text).not.toMatch(/undertone|neutral|\bwarm\b|\bcool\b|side of the color wheel/);
+  });
+
+  it('writes "deep" instead of vivid/rich for very dark colors', () => {
+    const deepOnes = intros.filter(({ c }) => !c.isGray && c.lightness === 'very dark' && ['vivid', 'rich'].includes(c.saturation));
+    expect(deepOnes.length).toBeGreaterThan(20);
+    for (const { text } of deepOnes) {
+      expect(text).toContain('deep');
+      expect(text).not.toMatch(/\b(vivid|rich)\b/);
+    }
+    expect(buildIntroSentence('Midnight', '#03012d', classifyColor('#03012d'))).toMatch(/deep/);
+  });
+
   it('keeps any single sentence-1 classification under 5% of all pages', () => {
     const groups = new Map<string, number>();
     for (const { c } of intros) {
@@ -241,6 +257,17 @@ describe('hueToward', () => {
 
 describe('whole-site consistency (every color page)', () => {
   const texts = ALL_DESCRIPTIONS.map(({ c, d }) => ({ c, d, text: descriptionText(d), cmp: d.compare.before + d.compare.after }));
+
+  it('reds never "lean toward" pink / purple / magenta; they get "cooler, with less orange"', () => {
+    let seen = 0;
+    for (const { d, cmp, c } of texts) {
+      if (['red', 'rose-red'].includes(d.classification.family)) {
+        expect(cmp, c.name).not.toMatch(/toward (pink|purple|magenta)/);
+        if (/cooler, with less orange/.test(cmp)) seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
 
   it('never says a color leans toward its own family', () => {
     for (const { d, cmp, c } of texts) {

@@ -404,11 +404,13 @@ export function describeDifferences(target: Classification, ref: Classification)
     if (Math.abs(dH) >= DIFF.hue.min) {
       const toward = hueToward(target.h, dH > 0 ? 1 : -1, target.family); // never "toward" its own family
       const strong = Math.abs(dH) >= DIFF.hue.strong;
-      diffs.push({
-        weight: Math.abs(dH) / DIFF.hue.strong,
-        kind: 'hue',
-        text: `leans ${strong ? '' : 'slightly '}more toward ${toward}`,
-      });
+      // Reds that shift toward pink/purple are really losing orange, which reads better as "cooler".
+      const redFamily = target.family === 'red' || target.family === 'rose-red';
+      const text =
+        redFamily && (toward === 'pink' || toward === 'purple')
+          ? `${strong ? '' : 'slightly '}cooler, with less orange`
+          : `leans ${strong ? '' : 'slightly '}more toward ${toward}`;
+      diffs.push({ weight: Math.abs(dH) / DIFF.hue.strong, kind: 'hue', text });
     }
   }
 
@@ -445,17 +447,6 @@ function buildPredicate(parts: string[]): string {
 const upper = (hex: string) => hex.toUpperCase();
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const TEMPERATURE_ADJ: Record<Temperature, string> = {
-  warm: 'warm',
-  cool: 'cool',
-  neutral: 'neutral-toned',
-};
-const TEMPERATURE_SIDE: Record<Temperature, string> = {
-  warm: 'warm',
-  cool: 'cool',
-  neutral: 'neutral',
-};
-
 const withArticle = (phrase: string) => `${/^[aeiou]/i.test(phrase) ? 'an' : 'a'} ${phrase}`;
 
 /** e.g. "yellow-tinted off-white", "neutral near-black", "medium neutral gray", "pure white". */
@@ -489,12 +480,19 @@ export function buildIntroSentence(name: string, hex: string, c: Classification)
     return forms[pure ? i % 2 : i];
   }
   const t = c.temperature;
-  return [
-    `${N} (${H}) is a ${c.saturation}, ${c.lightness} ${c.family} with a ${t} undertone.`,
-    `${N} (${H}) is a ${TEMPERATURE_ADJ[t]} ${c.family}, ${c.saturation} in saturation and ${c.lightness} in lightness.`,
-    `At ${H}, ${N} reads as a ${c.lightness}, ${c.saturation} ${c.family} on the ${TEMPERATURE_SIDE[t]} side of the color wheel.`,
-    `${N} (${H}) is a ${TEMPERATURE_ADJ[t]}, ${c.saturation} ${c.family} in a ${c.lightness} tone.`,
-  ][i];
+  const warmOrCool = t !== 'neutral'; // neutral temperature is simply never mentioned
+  const deep = c.lightness === 'very dark' && (c.saturation === 'vivid' || c.saturation === 'rich');
+  const sat = deep ? 'deep' : c.saturation;
+  const satClause = deep ? 'deep in color' : `${c.saturation} in saturation`;
+  const forms = [
+    warmOrCool
+      ? `${N} (${H}) is a ${sat}, ${c.lightness} ${c.family} with a ${t} undertone.`
+      : `${N} (${H}) is a ${sat}, ${c.lightness} ${c.family}.`,
+    `${N} (${H}) is a ${warmOrCool ? `${t} ` : ''}${c.family}, ${satClause} and ${c.lightness} in lightness.`,
+    `At ${H}, ${N} reads as a ${c.lightness}, ${sat} ${c.family}${warmOrCool ? ` on the ${t} side of the color wheel` : ''}.`,
+    `${N} (${H}) is a ${warmOrCool ? `${t}, ` : ''}${sat} ${c.family} in a ${c.lightness} tone.`,
+  ];
+  return forms[i];
 }
 
 export interface CompareSentence {

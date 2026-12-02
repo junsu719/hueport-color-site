@@ -38,3 +38,14 @@ Per the Bible's escape-hatch/amendment rules: implementation-level calls made au
 ## 2026-12-01 — 404 page
 
 22. **Real 404 instead of redirects**: added `src/pages/404.astro` so Cloudflare Pages stops serving the home page with a 200 for unknown URLs. It is `noindex`, has no canonical and is not in the sitemap. Wrong-case URLs such as `/colors/l/` return 404 and are not redirected.
+
+## 2026-12-02 — Color page descriptions (color-description-spec.md)
+
+23. **All logic in `src/lib/color-description.ts`**, thresholds as named constants at the top and the use-suggestion table as `USE_RULES`. Everything is computed at build time inside `getStaticPaths`; nothing runs in the browser.
+24. **Lightness has 7 levels, not 5** (very dark, dark, medium-dark, medium, medium-light, light, very light), because the spec's own example says "medium-dark". Grays get extra words at the light/dark ends (extremely light, near-white, near-black) because 7% of all pages were one "very light gray" group.
+25. **Extra family words beyond the spec list**: `olive` (dark yellow), `rose-red` and `orange-red` (red was 15% of all colors and made one sentence-1 group of 6.5%). Gray colors never mention hue or temperature.
+26. **"Sentence 1 identical" metric**: names and hex codes always differ, so I compare the classification (family + lightness + saturation + temperature; grays by lightness only). Rule: the largest group must stay under 5% of pages (enforced by a test). Currently about 3.8%.
+27. **Template choice**: `getTemplateIndex(hex, slot)` with FNV-1a plus a finalizer, one independent bucket per sentence. The old `text-variants.ts` (generic intro) and its test were deleted because the new text replaces it.
+28. **Common colors** = the 175 names in `featured-by-letter.json`, resolved through `data/colors/search-index.json`; the build throws if a name is missing. A color never compares with itself, so a featured color automatically gets its second-closest.
+29. **WCAG caveat**: the better of black/white always reaches at least 4.58:1, so the spec's "neither reaches 4.5:1" wording can never appear on a real page. The branch is still implemented and unit-tested through `describeContrast`.
+30. **Hue clause in sentence 2**: names the hue band 20° further along the shift. If that is still the reference's own band, it says "a slightly different hue" instead of naming a color it cannot justify.

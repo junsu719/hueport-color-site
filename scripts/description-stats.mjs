@@ -13,7 +13,7 @@ const byName = new Map(index.map((e) => [e.name, e]));
 const common = prepareCommonColors(featured.map((n) => byName.get(n)));
 
 const all = index.map((e) => ({ e, d: describeColor(e.name, e.hex, e.slug, common) }));
-const bad = all.filter(({ d }) => /undefined|NaN|null/.test(descriptionText(d)) || !d.intro || !d.use);
+const bad = all.filter(({ d }) => /undefined|NaN|null|different hue/.test(descriptionText(d)) || !d.intro || !d.use);
 console.log(`pages: ${all.length}, bad: ${bad.length}`);
 const longMeta = all.filter(({ d }) => buildMetaDescription(d.intro).length > 160);
 console.log(`meta >160: ${longMeta.length}`);
@@ -21,7 +21,7 @@ console.log(`meta >160: ${longMeta.length}`);
 const groups = new Map();
 for (const { d } of all) {
   const c = d.classification;
-  const key = c.isGray ? `gray|${c.lightness}` : `${c.family}|${c.lightness}|${c.saturation}|${c.temperature}`;
+  const key = c.isGray ? `${c.family}|${c.family === 'gray' ? c.lightness : c.tint}` : `${c.family}|${c.lightness}|${c.saturation}|${c.temperature}`;
   groups.set(key, (groups.get(key) ?? 0) + 1);
 }
 const sorted = [...groups.entries()].sort((a, b) => b[1] - a[1]);

@@ -33,7 +33,18 @@ export const SATURATION_LEVELS: Array<{ below: number; label: string }> = [
 ];
 export const SATURATION_TOP_LABEL = 'vivid';
 
-/** Chroma below this is a plain gray: no hue is described at all. */
+/** Dark colors can't hold much chroma, so their chroma is scaled up before it is called muted/soft/rich/vivid. */
+export const SAT_DARK_BELOW_L = 0.4;
+export const SAT_DARK_BOOST_MAX = 2.5;
+/** Off-white / near-black: only name a tint when chroma reaches this. */
+export const TINT_MIN_CHROMA = 0.004;
+export const OFF_WHITE_MIN_L = 0.94;
+export const NEAR_BLACK_MAX_L = 0.22;
+export const PURE_MAX_CHROMA = 0.004;
+export const PURE_WHITE_MIN_L = 0.99;
+export const PURE_BLACK_MAX_L = 0.05;
+
+/** Chroma below this is achromatic (gray / off-white / near-black): temperature is never described. */
 export const GRAY_CHROMA = 0.025;
 /** Near-black hue is unstable, so it gets a little more slack. (Not near-white: that would swallow beiges.) */
 export const GRAY_CHROMA_EXTREME = 0.04;
@@ -42,7 +53,7 @@ export const GRAY_EXTREME_LOW_L = 0.22;
 export const BROWN = { hueFrom: 30, hueTo: 90, maxL: 0.62, maxC: 0.16 };
 export const BEIGE = { hueFrom: 40, hueTo: 115, minL: 0.84, maxC: 0.07 };
 export const TAN = { hueFrom: 40, hueTo: 100, minL: 0.62, maxL: 0.84, maxC: 0.09 };
-export const PINK = { hueFrom: 335, hueTo: 20, minL: 0.65 }; // arc wraps through 0°
+export const PINK = { hueFrom: 335, hueTo: 20, minL: 0.55 }; // arc wraps through 0°; darker than minL is red
 export const TEAL_MAX_L = 0.65; // cyan band: darker than this is "teal"
 export const INDIGO_MAX_L = 0.45; // violet band: darker than this is "indigo"
 export const MAGENTA = { hueFrom: 322, minL: 0.6, minC: 0.15 }; // purple band: brighter + stronger is "magenta"
@@ -69,14 +80,40 @@ const RED_WRAP_FROM = 350;
 const WARM = { from: 350, to: 118 }; // wraps through 0°
 const COOL = { from: 170, to: 285 };
 
-/** Sentence 2: how different a dimension must be before it is mentioned. */
-/** Degrees past the target's own hue to look when naming where a hue shift is heading. */
-const HUE_LOOKAHEAD = 20;
+/** Named hues used to say which way a hue shift is heading, by OKLCH hue angle. */
+const HUE_STOPS: Array<{ at: number; name: string }> = [
+  { at: 29, name: 'red' },
+  { at: 62, name: 'orange' },
+  { at: 100, name: 'yellow' },
+  { at: 128, name: 'yellow-green' },
+  { at: 150, name: 'green' },
+  { at: 195, name: 'cyan' },
+  { at: 262, name: 'blue' },
+  { at: 295, name: 'violet' },
+  { at: 320, name: 'purple' },
+  { at: 352, name: 'pink' },
+];
+const HUE_STOP_MIN_GAP = 3;
 
+/** The named hue you reach by turning from `h` in direction `sign` (+1 = rising angle). */
+export function hueToward(h: number, sign: 1 | -1): string {
+  let best = HUE_STOPS[0];
+  let bestD = Infinity;
+  for (const stop of HUE_STOPS) {
+    const d = (((stop.at - h) * sign) % 360 + 360) % 360;
+    if (d > HUE_STOP_MIN_GAP && d < bestD) {
+      bestD = d;
+      best = stop;
+    }
+  }
+  return best.name;
+}
+
+/** Sentence 2: how different a dimension must be before it is mentioned. */
 export const DIFF = {
   lightness: { min: 0.03, strong: 0.08 },
   chroma: { min: 0.025, strong: 0.06 },
-  hue: { min: 6, strong: 15, minChroma: 0.04 },
+  hue: { min: 8, strong: 18, minChroma: 0.04 },
 };
 
 /** Sentence 3: WCAG thresholds. */
@@ -92,7 +129,10 @@ export type Temperature = 'warm' | 'cool' | 'neutral';
 export interface Classification {
   /** e.g. "red", "yellow-green", "brown", "beige", or "gray" */
   family: string;
+  /** True for every achromatic family: white, off-white, gray, near-black, black. */
   isGray: boolean;
+  /** Hue word for a faint tint on off-white / near-black, otherwise null. */
+  tint: string | null;
   lightness: string;
   saturation: string;
   temperature: Temperature;
@@ -113,30 +153,14 @@ export function getHueBand(h: number): string {
   return 'red';
 }
 
-/** Grays pile up at the light end of the dataset, so they get finer wording there. */
-const GRAY_EXTRA_LEVELS: Array<{ below: number; label: string }> = [
-  { below: 0.12, label: 'near-black' },
-  { below: 0.22, label: 'very dark' },
-  { below: 0.38, label: 'dark' },
-  { below: 0.52, label: 'medium-dark' },
-  { below: 0.66, label: 'medium' },
-  { below: 0.8, label: 'medium-light' },
-  { below: 0.9, label: 'light' },
-  { below: 0.94, label: 'very light' },
-  { below: 0.97, label: 'extremely light' },
-];
-
-function grayLightnessLabel(l: number): string {
-  for (const level of GRAY_EXTRA_LEVELS) if (l < level.below) return level.label;
-  return 'near-white';
-}
-
 function lightnessLabel(l: number): string {
   for (const level of LIGHTNESS_LEVELS) if (l < level.below) return level.label;
   return LIGHTNESS_TOP_LABEL;
 }
 
-function saturationLabel(c: number): string {
+function saturationLabel(c: number, l: number): string {
+  const boost = Math.min(SAT_DARK_BOOST_MAX, Math.max(1, SAT_DARK_BELOW_L / Math.max(l, 0.01)));
+  c = c * boost;
   for (const level of SATURATION_LEVELS) if (c < level.below) return level.label;
   return SATURATION_TOP_LABEL;
 }
@@ -166,6 +190,11 @@ function familyOf(l: number, c: number, h: number): string {
   return band;
 }
 
+/** Hue word for a faint tint. Pink is a hue word here too (off-white tinted toward pink). */
+function tintName(h: number): string {
+  return inArc(h, PINK.hueFrom, PINK.hueTo) ? 'pink' : getHueBand(h);
+}
+
 export function classifyColor(hex: string): Classification {
   const o = toOklch(hex);
   if (!o) throw new Error(`Invalid hex color: ${hex}`);
@@ -177,11 +206,22 @@ export function classifyColor(hex: string): Classification {
     c < GRAY_CHROMA ||
     (c < GRAY_CHROMA_EXTREME && l < GRAY_EXTREME_LOW_L);
 
+  let family: string;
+  if (!isGray) family = familyOf(l, c, h);
+  else if (c < PURE_MAX_CHROMA && l >= PURE_WHITE_MIN_L) family = 'white';
+  else if (c < PURE_MAX_CHROMA && l < PURE_BLACK_MAX_L) family = 'black';
+  else if (l >= OFF_WHITE_MIN_L) family = 'off-white';
+  else if (l < NEAR_BLACK_MAX_L) family = 'near-black';
+  else family = 'gray';
+
+  const tinted = (family === 'off-white' || family === 'near-black') && c >= TINT_MIN_CHROMA;
+
   return {
-    family: isGray ? 'gray' : familyOf(l, c, h),
+    family,
     isGray,
-    lightness: isGray ? grayLightnessLabel(l) : lightnessLabel(l),
-    saturation: isGray ? 'neutral' : saturationLabel(c),
+    tint: tinted ? tintName(h) : null,
+    lightness: lightnessLabel(l),
+    saturation: isGray ? 'neutral' : saturationLabel(c, l),
     temperature: isGray ? 'neutral' : temperatureOf(h),
     l,
     c,
@@ -271,8 +311,8 @@ interface UseRule {
 }
 
 export const USE_RULES: UseRule[] = [
-  { test: (c) => c.isGray && ['very light', 'extremely light', 'near-white'].includes(c.lightness), use: 'page backgrounds and cards' },
-  { test: (c) => c.isGray && ['very dark', 'near-black'].includes(c.lightness), use: 'text and dark-mode backgrounds' },
+  { test: (c) => c.family === 'white' || c.family === 'off-white', use: 'page backgrounds and cards' },
+  { test: (c) => c.family === 'black' || c.family === 'near-black', use: 'text and dark-mode backgrounds' },
   { test: (c) => c.isGray, use: 'borders, dividers and secondary elements' },
   { test: (c) => c.lightness === 'very dark', use: 'text and dark-mode backgrounds' },
   { test: (c) => c.lightness === 'very light' && (c.saturation === 'muted' || c.saturation === 'soft'), use: 'backgrounds and subtle surfaces' },
@@ -362,19 +402,28 @@ export function describeDifferences(target: Classification, ref: Classification)
   if (target.c >= DIFF.hue.minChroma && ref.c >= DIFF.hue.minChroma) {
     const dH = ((target.h - ref.h + 540) % 360) - 180; // signed shortest distance
     if (Math.abs(dH) >= DIFF.hue.min) {
-      // Name the band a little further along the direction of the shift. If that is still the
-      // reference's own band there is no honest color name to point at, so just say the hue differs.
-      const ahead = getHueBand((target.h + Math.sign(dH) * HUE_LOOKAHEAD + 360) % 360);
+      const toward = hueToward(target.h, dH > 0 ? 1 : -1);
       const strong = Math.abs(dH) >= DIFF.hue.strong;
-      const text =
-        ahead !== getHueBand(ref.h)
-          ? `leans ${strong ? '' : 'slightly '}more toward ${ahead}`
-          : `has a ${strong ? '' : 'slightly '}different hue`;
-      diffs.push({ weight: Math.abs(dH) / DIFF.hue.strong, kind: 'hue', text });
+      diffs.push({
+        weight: Math.abs(dH) / DIFF.hue.strong,
+        kind: 'hue',
+        text: `leans ${strong ? '' : 'slightly '}more toward ${toward}`,
+      });
     }
   }
 
+  // A comparison must never contradict sentence 1 ("soft ... more vivid than X" reads as a mistake).
+  const strongColor = ['rich', 'vivid'].includes(target.saturation);
+  const darkEnd = ['near-black', 'black'].includes(target.family) || target.lightness === 'very dark';
+  const lightEnd = ['off-white', 'white'].includes(target.family) || target.lightness === 'very light';
+  const allowed = (d: Diff) => {
+    if (d.kind === 'chroma') return d.text.includes('more vivid') ? strongColor : !strongColor;
+    if (d.kind === 'lightness') return d.text.endsWith('lighter') ? !darkEnd : !lightEnd;
+    return true;
+  };
+
   return diffs
+    .filter(allowed)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 2)
     .sort((a, b) => (a.kind === 'hue' ? 1 : 0) - (b.kind === 'hue' ? 1 : 0)) // adjectives first, hue clause last
@@ -382,8 +431,8 @@ export function describeDifferences(target: Classification, ref: Classification)
 }
 
 function buildPredicate(parts: string[]): string {
-  const adjectives = parts.filter((p) => !p.startsWith('leans') && !p.startsWith('has a'));
-  const hue = parts.find((p) => p.startsWith('leans') || p.startsWith('has a'));
+  const adjectives = parts.filter((p) => !p.startsWith('leans'));
+  const hue = parts.find((p) => p.startsWith('leans'));
   const adj = adjectives.length ? `is ${adjectives.join(' and ')}` : '';
   if (adj && hue) return `${adj} and ${hue}`;
   return adj || hue || '';
@@ -407,17 +456,37 @@ const TEMPERATURE_SIDE: Record<Temperature, string> = {
   neutral: 'neutral',
 };
 
+const withArticle = (phrase: string) => `${/^[aeiou]/i.test(phrase) ? 'an' : 'a'} ${phrase}`;
+
+/** e.g. "yellow-tinted off-white", "neutral near-black", "medium neutral gray", "pure white". */
+function achromaticPhrase(c: Classification): string {
+  switch (c.family) {
+    case 'white':
+      return 'pure white';
+    case 'black':
+      return 'pure black';
+    case 'gray':
+      return `${c.lightness} gray`;
+    default:
+      return `${c.tint ? `${c.tint}-tinted` : 'neutral'} ${c.family}`;
+  }
+}
+
 export function buildIntroSentence(name: string, hex: string, c: Classification): string {
   const N = name;
   const H = upper(hex);
   const i = getTemplateIndex(hex, 'intro');
   if (c.isGray) {
-    return [
-      `${N} (${H}) is a ${c.lightness}, neutral gray with no strong hue.`,
-      `${N} (${H}) is an almost colorless, ${c.lightness} gray.`,
-      `At ${H}, ${N} reads as a ${c.lightness} neutral gray with almost no saturation.`,
-      `${N} (${H}) is a ${c.lightness} gray, close to neutral and with barely any color.`,
-    ][i];
+    const phrase = achromaticPhrase(c);
+    const pure = c.family === 'white' || c.family === 'black';
+    const A = pure ? phrase : withArticle(phrase);
+    const forms = [
+      `${N} (${H}) is ${A}.`,
+      `At ${H}, ${N} reads as ${A}.`,
+      `${N} (${H}) is ${A} with almost no saturation.`,
+      `${N} (${H}) is ${A} and nearly colorless.`,
+    ];
+    return forms[pure ? i % 2 : i];
   }
   const t = c.temperature;
   return [
@@ -446,10 +515,10 @@ export function buildCompareSentence(
 
   if (!predicate) {
     const [before, after] = [
-      ['It is almost identical to ', ', the closest common color.'],
-      ['The nearest common color is ', ', and the two are practically indistinguishable.'],
-      ['Side by side with ', ', the closest common color, you would struggle to tell them apart.'],
-      ['', ' is the most similar common color, and the difference is barely visible.'],
+      ['It is very close to ', ', the nearest common color.'],
+      ['The nearest common color is ', ', and the two are very close.'],
+      ['Side by side with ', ', the nearest common color, the difference is very small.'],
+      ['', ' is the most similar common color, and the two are very close.'],
     ][i];
     return { before, link, after };
   }

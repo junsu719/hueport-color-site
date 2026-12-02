@@ -49,3 +49,12 @@ Per the Bible's escape-hatch/amendment rules: implementation-level calls made au
 28. **Common colors** = the 175 names in `featured-by-letter.json`, resolved through `data/colors/search-index.json`; the build throws if a name is missing. A color never compares with itself, so a featured color automatically gets its second-closest.
 29. **WCAG caveat**: the better of black/white always reaches at least 4.58:1, so the spec's "neither reaches 4.5:1" wording can never appear on a real page. The branch is still implemented and unit-tested through `describeContrast`.
 30. **Hue clause in sentence 2**: names the hue band 20° further along the shift. If that is still the reference's own band, it says "a slightly different hue" instead of naming a color it cannot justify.
+
+## 2026-12-02 — Review round 1 (Jun's corrections)
+
+31. **Pink/red boundary**: hue arc 335°–20° counts as pink from OKLCH lightness 0.55 up (was 0.65), so Hot Pink is pink. Darker colors in that arc stay `rose-red` (Ruby, Raspberry).
+32. **No more "gray" at the ends**: near-white (L ≥ 0.94) is `off-white`, near-black (L < 0.22) is `near-black`, exact #FFFFFF / #000000 are "pure white" / "pure black". A faint tint (chroma ≥ 0.004) is named ("yellow-tinted off-white"). Only mid-tone grays are called gray, and they never get a hue word.
+33. **Saturation words for dark colors**: dark colors cannot hold much chroma, so chroma is multiplied by `min(2.5, 0.4 / L)` first. This is why Midnight is now "vivid" rather than "soft".
+34. **Sentence 2 hue**: "slightly different hue" removed. A hue shift (≥ 8°) always names the hue it is heading toward (`hueToward`); if nothing else differs the sentence says "very close to X".
+35. **Sentence 2 never contradicts sentence 1**: "more vivid" only for rich/vivid targets, "more muted" only for the rest, no "lighter" for very dark / near-black, no "darker" for very light / off-white. Enforced by a whole-dataset test.
+36. **100 Mph → Mahogany is correct**: OKLab distance to Mahogany 0.042, to Brick Red 0.151 (Brick Red is much darker, L 0.42 vs 0.57).

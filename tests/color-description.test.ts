@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import featuredByLetter from '../src/data/featured-by-letter.json';
+import { slugify } from '../src/lib/slug';
 import {
   classifyColor,
   contrastRatio,
@@ -7,21 +9,37 @@ import {
   getTemplateIndex,
   buildIntroSentence,
   buildMetaDescription,
+  buildUseSentence,
+  describeColor,
+  descriptionText,
   describeDifferences,
+  getUse,
+  hueToward,
+  prepareCommonColors,
   TEMPLATE_COUNT,
   type Slot,
 } from '../src/lib/color-description';
 
 // The whole named-color dataset the site is built from (devDependency-free: it is a runtime dependency).
-const ALL_HEXES: string[] = JSON.parse(
+const ALL_COLORS: Array<{ name: string; hex: string; slug: string }> = JSON.parse(
   readFileSync('node_modules/color-name-list/dist/colornames.bestof.json', 'utf-8'),
-).map((c: { hex: string }) => c.hex.toLowerCase());
+).map((c: { name: string; hex: string }) => ({
+  name: c.name,
+  hex: c.hex.toLowerCase(),
+  slug: slugify(c.name, c.hex),
+}));
+const ALL_HEXES = ALL_COLORS.map((c) => c.hex);
+
+const featuredNames = Object.values(featuredByLetter as Record<string, string[]>).flat();
+const COMMON = prepareCommonColors(
+  featuredNames.map((n) => ALL_COLORS.find((c) => c.name === n)!),
+);
+const ALL_DESCRIPTIONS = ALL_COLORS.map((c) => ({ c, d: describeColor(c.name, c.hex, c.slug, COMMON) }));
 
 describe('classifyColor: family', () => {
   const cases: Array<[string, string, string]> = [
     ['pure red', '#ff0000', 'red'],
     ['crimson', '#dc143c', 'red'],
-    ['rose red', '#d81b60', 'rose-red'],
     ['orange red', '#ff4500', 'orange-red'],
     ['orange', '#ffa500', 'orange'],
     ['yellow', '#ffff00', 'yellow'],
@@ -37,18 +55,29 @@ describe('classifyColor: family', () => {
     ['purple', '#800080', 'purple'],
     ['magenta', '#ff00ff', 'magenta'],
     ['hot pink', '#ff69b4', 'pink'],
+    ['Hot Pink (named)', '#ff028d', 'pink'],
+    ['Ruby', '#ca0147', 'rose-red'],
+    ['Raspberry', '#b00149', 'rose-red'],
+    ['Fuchsia', '#ed0dd9', 'magenta'],
     ['light pink', '#ffc0cb', 'pink'],
     ['saddle brown', '#8b4513', 'brown'],
     ['beige', '#f5f5dc', 'beige'],
     ['tan', '#d2b48c', 'tan'],
     ['mid gray', '#777777', 'gray'],
-    ['pure white', '#ffffff', 'gray'],
-    ['pure black', '#000000', 'gray'],
-    ['near white', '#fafafa', 'gray'],
-    ['near black', '#0a0a0a', 'gray'],
+    ['pure white', '#ffffff', 'white'],
+    ['ivory', '#fffff0', 'off-white'],
+    ['pure black', '#000000', 'black'],
+    ['near white', '#fafafa', 'off-white'],
+    ['near black', '#0a0a0a', 'near-black'],
   ];
   it.each(cases)('%s (%s) -> %s', (_label, hex, family) => {
     expect(classifyColor(hex).family).toBe(family);
+  });
+
+  it('names the tint of an off-white or near-black', () => {
+    expect(classifyColor('#fffff0').tint).toBe('yellow');
+    expect(classifyColor('#0a0a14').tint).toBe('blue');
+    expect(classifyColor('#fafafa').tint).toBeNull();
   });
 
   it('marks gray as neutral with no temperature', () => {
@@ -141,17 +170,34 @@ describe('sentence 1 for every color', () => {
     }
   });
 
-  it('never describes a gray with a hue or temperature', () => {
+  it('never describes a mid-tone gray with a hue or temperature', () => {
     const forbidden = /\b(red|orange|yellow|green|teal|cyan|blue|indigo|violet|purple|magenta|pink|brown|beige|tan|olive|warm|cool|reddish|bluish|undertone)\b/i;
-    const grays = intros.filter(({ c }) => c.isGray);
+    const grays = intros.filter(({ c }) => c.family === 'gray');
     expect(grays.length).toBeGreaterThan(100);
     for (const { text } of grays) expect(text).not.toMatch(forbidden);
+  });
+
+  it('calls near-white off-white and near-black near-black, and states a visible tint', () => {
+    for (const { c, text } of intros) {
+      if (c.family === 'off-white') {
+        expect(text).toContain('off-white');
+        expect(text).not.toMatch(/\bgray\b|undertone|warm|cool/);
+        if (c.tint) expect(text).toContain(`${c.tint}-tinted`);
+      }
+      if (c.family === 'near-black') {
+        expect(text).toContain('near-black');
+        expect(text).not.toMatch(/\bgray\b|undertone|warm|cool/);
+        if (c.tint) expect(text).toContain(`${c.tint}-tinted`);
+      }
+    }
+    expect(intros.some(({ c }) => c.family === 'off-white' && c.tint)).toBe(true);
+    expect(intros.some(({ c }) => c.family === 'near-black' && c.tint)).toBe(true);
   });
 
   it('keeps any single sentence-1 classification under 5% of all pages', () => {
     const groups = new Map<string, number>();
     for (const { c } of intros) {
-      const key = c.isGray ? `gray|${c.lightness}` : `${c.family}|${c.lightness}|${c.saturation}|${c.temperature}`;
+      const key = c.isGray ? `${c.family}|${c.family === 'gray' ? c.lightness : c.tint}` : `${c.family}|${c.lightness}|${c.saturation}|${c.temperature}`;
       groups.set(key, (groups.get(key) ?? 0) + 1);
     }
     expect(Math.max(...groups.values())).toBeLessThan(intros.length * 0.05);
@@ -180,5 +226,53 @@ describe('buildMetaDescription', () => {
   });
   it('never exceeds 160 characters, even for very long names', () => {
     expect(buildMetaDescription('x'.repeat(140)).length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe('hueToward', () => {
+  it('names the hue you reach by turning each way', () => {
+    expect(hueToward(29, 1)).toBe('orange');
+    expect(hueToward(29, -1)).toBe('pink');
+    expect(hueToward(150, 1)).toBe('cyan');
+    expect(hueToward(150, -1)).toBe('yellow-green');
+    expect(hueToward(355, 1)).toBe('red'); // wraps past 360
+  });
+});
+
+describe('whole-site consistency (every color page)', () => {
+  const texts = ALL_DESCRIPTIONS.map(({ c, d }) => ({ c, d, text: descriptionText(d), cmp: d.compare.before + d.compare.after }));
+
+  it('never writes a direction-less hue difference', () => {
+    for (const { text } of texts) expect(text).not.toMatch(/different hue/);
+  });
+
+  it('never contradicts sentence 1 in sentence 2 (soft/muted vs "more vivid", etc.)', () => {
+    for (const { d, cmp, c } of texts) {
+      const k = d.classification;
+      if (['muted', 'soft', 'neutral'].includes(k.saturation)) expect(cmp, c.name).not.toMatch(/more vivid/);
+      if (['rich', 'vivid'].includes(k.saturation)) expect(cmp, c.name).not.toMatch(/more muted/);
+      if (k.family === 'near-black' || k.family === 'black' || k.lightness === 'very dark') expect(cmp, c.name).not.toMatch(/lighter/);
+      if (k.family === 'off-white' || k.family === 'white' || k.lightness === 'very light') expect(cmp, c.name).not.toMatch(/darker/);
+    }
+  });
+
+  it('every page has a use suggestion and a contrast figure in sentence 3', () => {
+    for (const { d, text, c } of texts) {
+      expect(d.use, c.name).toContain(getUse(d.classification));
+      expect(d.use, c.name).toMatch(/\d+\.\d:1/);
+      expect(text).not.toMatch(/undefined|NaN|null/);
+    }
+  });
+
+  it('sentence 3 mentions the use for a vivid and for an off-white color', () => {
+    expect(buildUseSentence('#ff0000', classifyColor('#ff0000'))).toMatch(/buttons/);
+    expect(buildUseSentence('#fffff0', classifyColor('#fffff0'))).toMatch(/backgrounds/);
+  });
+
+  it('describeDifferences itself drops "more vivid" for a soft color', () => {
+    const soft = classifyColor('#b0a090'); // soft/muted
+    const vivid = classifyColor('#9a8f86');
+    expect(['muted', 'soft']).toContain(soft.saturation);
+    expect(describeDifferences({ ...soft, c: 0.2 }, { ...vivid, c: 0.01 }).join(' ')).not.toMatch(/more vivid/);
   });
 });

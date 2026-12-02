@@ -8,7 +8,8 @@ import HarmonyGrid from '../../components/HarmonyGrid.astro';
 import AppCTA from '../../components/AppCTA.astro';
 import Breadcrumb from '../../components/Breadcrumb.astro';
 import { getLetter } from '../../lib/letters';
-import { getIntroText } from '../../lib/text-variants';
+import featuredByLetter from '../../data/featured-by-letter.json';
+import { describeColor, prepareCommonColors, buildMetaDescription, type ColorDescription } from '../../lib/color-description';
 import { hexToTailwindClass } from '../../lib/color-math';
 
 interface ColorRecord {
@@ -47,18 +48,32 @@ export async function getStaticPaths() {
     return shardCache.get(shard)!;
   }
 
+  // "Common colors" = the curated featured list. Resolve names to real entries so we can link to them.
+  const searchIndex: Array<{ name: string; hex: string; slug: string }> = JSON.parse(
+    readFileSync(join(dataDir, 'search-index.json'), 'utf-8'),
+  );
+  const byName = new Map(searchIndex.map((e) => [e.name, e]));
+  const commonNames = Object.values(featuredByLetter as Record<string, string[]>).flat();
+  const common = prepareCommonColors(
+    commonNames.map((n) => {
+      const entry = byName.get(n);
+      if (!entry) throw new Error(`Featured color "${n}" not found in search index`);
+      return entry;
+    }),
+  );
+
   return manifest.map((entry) => {
     const shard = loadShard(entry.shard);
     const record = shard.find((r) => r.slug === entry.slug)!;
-    return { params: { slug: entry.slug }, props: { record } };
+    const desc = describeColor(record.name, record.hex, record.slug, common);
+    return { params: { slug: entry.slug }, props: { record, desc } };
   });
 }
 
-const { record } = Astro.props as { record: ColorRecord };
+const { record, desc } = Astro.props as { record: ColorRecord; desc: ColorDescription };
 const title = `${record.name} Color — ${record.hex} | HEX, RGB, HSL & Palettes`;
-const description = `${record.name} (${record.hex}) — view RGB, HSL, CMYK, LAB and OKLCH values, complementary and analogous palettes, tints, shades, and the closest named colors.`;
+const description = buildMetaDescription(desc.intro);
 const letter = getLetter(record.name);
-const introText = getIntroText(record.name, record.hex);
 const tailwindMatch = hexToTailwindClass(record.hex);
 
 const jsonLd = {
@@ -86,7 +101,11 @@ const jsonLd = {
     <ColorSwatch hex={record.hex} name={record.name} size="lg" />
     <h1 class="mt-6 text-3xl font-semibold">{record.name}</h1>
     <p class="mt-2 font-mono text-neutral-500">{record.hex}</p>
-    <p class="mt-4 text-neutral-700">{introText}</p>
+    <p class="mt-4 text-neutral-700">
+      {desc.intro}{' '}
+      {desc.compare.before}<a href={`/color/${desc.compare.link.slug}/`} class="underline">{desc.compare.link.name}</a>{desc.compare.after}{' '}
+      {desc.use}
+    </p>
 
     <section class="mt-8">
       <h2 class="mb-4 text-xl font-semibold">Color values</h2>
